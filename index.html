@@ -1,7 +1,18 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Veenix AI</title>
+<title>Veenix AI - free AI chatbot</title>
+<meta name="description" content="Veenix AI is a free, fast AI chatbot. Ask anything, get quick answers and YouTube tutorial videos. Sign in with Google to save your chats.">
+<link rel="canonical" href="https://abdullahbinrafi71-wq.github.io/VEENIX-AI/">
+<meta name="robots" content="index,follow">
+<!-- GOOGLE-SITE-VERIFICATION TAG GOES ON THE NEXT LINE (replace this comment) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Veenix AI">
+<meta property="og:title" content="Veenix AI - free AI chatbot">
+<meta property="og:description" content="Veenix AI is a free, fast AI chatbot. Ask anything, get quick answers and YouTube tutorial videos. Sign in with Google to save your chats.">
+<meta property="og:url" content="https://abdullahbinrafi71-wq.github.io/VEENIX-AI/">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Veenix AI","alternateName":"Veenix","url":"https://abdullahbinrafi71-wq.github.io/VEENIX-AI/"}</script>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#0b0b14;color:#eee;height:100vh;display:flex;flex-direction:column}
 header{padding:14px 18px;background:linear-gradient(90deg,#6d28d9,#db2777);font-size:22px;font-weight:800;display:flex;justify-content:space-between;align-items:center}
@@ -17,9 +28,11 @@ textarea{flex:1;resize:none;height:46px;border-radius:12px;border:1px solid #333
 #send{background:#db2777;color:#fff;border:0;border-radius:12px;padding:0 20px;font-weight:700}
 #send:disabled{opacity:.5}
 .yt{align-self:flex-start;max-width:85%;background:#1e1e30;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}.yt iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;min-width:260px}.yt a.w{background:#ff0000;color:#fff;text-decoration:none;font-weight:700;border-radius:10px;padding:10px 14px;text-align:center}
+.av{width:26px;height:26px;border-radius:50%;vertical-align:middle;margin-right:6px}#who{font-size:12px;margin-right:6px}
 </style></head><body>
-<header><div>Veenix AI<small>Your own AI chatbot</small></div><span><button id="ytkey" type="button" class="hb" style="display:none">YT Key</button> <button id="clear" type="button" class="hb">New chat</button></span></header>
+<header><div>Veenix AI<small>Your own AI chatbot</small></div><span><span id="who"></span><button id="login" type="button" class="hb" style="display:none">Sign in with Google</button> <button id="logout" type="button" class="hb" style="display:none">Sign out</button> <button id="ytkey" type="button" class="hb" style="display:none">YT Key</button> <button id="clear" type="button" class="hb">New chat</button></span></header>
 <div id="chat"></div>
+<noscript>Veenix AI is a free AI chatbot. Please enable JavaScript to chat.</noscript>
 <form id="f"><textarea id="q" placeholder="Ask Veenix anything..." autofocus></textarea><button id="send">Send</button></form>
 <script>
 var SYSTEM="You are Veenix, a friendly, helpful AI assistant. Reply in 1 to 3 short sentences unless asked for more. If the user writes in Malayalam or Manglish, reply in the same style.";
@@ -81,4 +94,31 @@ document.getElementById("f").onsubmit=function(e){e.preventDefault();go()};
 q.addEventListener("keydown",function(e){if((e.key=="Enter"||e.keyCode==13)&&!e.shiftKey&&!e.isComposing){e.preventDefault();go()}});
 q.addEventListener("beforeinput",function(e){if(e.inputType=="insertLineBreak"&&!e.shiftKey){e.preventDefault();go()}});
 document.getElementById("clear").onclick=function(){hist=[];save();chat.innerHTML="";add("assistant","New chat. Ask me anything!")};
-</script></body></html>
+</script><script type="module">
+var FIREBASE_CONFIG={apiKey:"AIzaSyDOHtN8g7rZTKydN9PCotZeRg-B4GAkx48",authDomain:"veenix.firebaseapp.com",projectId:"veenix",appId:"1:517050367062:web:908750a7bb9c252f728ff7"};
+(async function(){
+ if(FIREBASE_CONFIG.apiKey.indexOf("PASTE")==0&&!window.__FB_MOCK)return;
+ var $=function(i){return document.getElementById(i)},fb,user=null;
+ try{
+  if(window.__FB_MOCK)fb=window.__FB_MOCK;else{
+   var V="10.12.2",B="https://www.gstatic.com/firebasejs/"+V+"/";
+   var a=await import(B+"firebase-app.js"),au=await import(B+"firebase-auth.js"),fs=await import(B+"firebase-firestore.js");
+   var app=a.initializeApp(FIREBASE_CONFIG);
+   fb={auth:au.getAuth(app),onAuth:au.onAuthStateChanged,popup:function(){return au.signInWithPopup(fb.auth,new au.GoogleAuthProvider())},redirect:function(){return au.signInWithRedirect(fb.auth,new au.GoogleAuthProvider())},out:function(){return au.signOut(fb.auth)},
+    load:async function(u){var d=await fs.getDoc(fs.doc(fs.getFirestore(app),"users",u,"chat","main"));return d.exists()?d.data().hist:null},
+    store:function(u,h){return fs.setDoc(fs.doc(fs.getFirestore(app),"users",u,"chat","main"),{hist:h,updated:Date.now()})}}}
+ }catch(e){return}
+ $("login").style.display="";
+ $("login").onclick=async function(){try{await fb.popup()}catch(e){if(e&&/popup|cancelled/i.test(e.code||e.message)&&!/cancelled-popup-request|popup-closed/.test(e.code||"")){try{await fb.redirect()}catch(x){}}else if(e&&e.code!="auth/popup-closed-by-user"){add("assistant","Sign in failed: "+(e.code||e.message))}}};
+ $("logout").onclick=function(){fb.out()};
+ var oldSave=window.save;
+ window.save=function(){oldSave();if(user){var h=hist.slice(-20);Promise.resolve(fb.store(user.uid,h)).catch(function(e){add("assistant","Could not save history online: "+(e.code||e.message))})}};
+ fb.onAuth(fb.auth,async function(u){
+  user=u;$("login").style.display=u?"none":"";$("logout").style.display=u?"":"none";
+  var w=$("who");w.textContent="";
+  if(u){if(u.photoURL){var im=document.createElement("img");im.className="av";im.src=u.photoURL;im.referrerPolicy="no-referrer";w.appendChild(im)}w.appendChild(document.createTextNode((u.displayName||u.email||"").split(" ")[0]));
+   try{var h=await fb.load(u.uid);if(h&&h.length){window.hist=h;chat.innerHTML="";h.forEach(function(x){add(x.role,x.content)})}else if(hist.length){fb.store(u.uid,hist.slice(-20))}}catch(e){add("assistant","Could not load history: "+(e.code||e.message))}}
+ });
+})();
+</script>
+</body></html>
