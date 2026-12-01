@@ -16,8 +16,9 @@ form{display:flex;gap:8px;padding:12px;background:#12121f}
 textarea{flex:1;resize:none;height:46px;border-radius:12px;border:1px solid #333;background:#1b1b2c;color:#fff;padding:12px;font:inherit}
 #send{background:#db2777;color:#fff;border:0;border-radius:12px;padding:0 20px;font-weight:700}
 #send:disabled{opacity:.5}
+.yt{align-self:flex-start;max-width:85%;background:#1e1e30;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}.yt iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;min-width:260px}.yt a.w{background:#ff0000;color:#fff;text-decoration:none;font-weight:700;border-radius:10px;padding:10px 14px;text-align:center}
 </style></head><body>
-<header><div>Veenix AI<small>Your own AI chatbot</small></div><span><button id="keybtn" type="button" class="hb">Key</button> <button id="clear" type="button" class="hb">New chat</button></span></header>
+<header><div>Veenix AI<small>Your own AI chatbot</small></div><span><button id="keybtn" type="button" class="hb">Key</button> <button id="ytkey" type="button" class="hb">YT Key</button> <button id="clear" type="button" class="hb">New chat</button></span></header>
 <div id="chat"></div>
 <form id="f"><textarea id="q" placeholder="Ask Veenix anything..." autofocus></textarea><button id="send">Send</button></form>
 <script>
@@ -72,7 +73,25 @@ async function ask(text,node){
  }
  hist.pop();fail(node,"Sorry, no reply. "+lastErr)
 }
-function go(){if(send.disabled)return;var t=q.value.trim();if(!t)return;q.value="";add("user",t);send.disabled=true;var w=add("assistant","Veenix is thinking...","t");ask(t,w).then(function(){chat.scrollTop=chat.scrollHeight;send.disabled=false;q.focus()})}
+var VID=/\b(video|videos|vid|vids|youtube|yt|tutorial|tutorials|watch)\b|വീഡിയോ/i;
+function topic(t){var s=t.replace(/[?!.]+/g," ");
+ s=s.replace(/\b(can|could|will|would)\s+(you|u)\b/ig," ").replace(/\b(please|pls|plz|give|show|send|find|get|play|me|us|i|want|need|to|a|an|the|of|on|for|about|some|any|q|quick|short|youtube|yt|videos?|vids?|tutorials?|watch|how|do|does|can|you|u|my)\b/ig," ");
+ s=s.replace(/\s+/g," ").trim();return s}
+function ytLinks(t){var tp=topic(t);var full=/\bhow\b/i.test(t)?"how to "+tp:tp;if(!tp)full=t.trim();return{topic:full,q:full+" tutorial"}}
+function ytKey(){return localStorage.getItem("veenix_yt_key")||""}
+document.getElementById("ytkey").onclick=function(){var k=prompt("Optional: paste a YouTube Data API key to play videos right here. Leave empty to remove it.");if(k===null)return;k=k.trim();if(k){localStorage.setItem("veenix_yt_key",k);add("assistant","YouTube key saved.")}else{localStorage.removeItem("veenix_yt_key");add("assistant","YouTube key removed.")}};
+async function ytId(qs){var k=ytKey();if(!k)return null;try{var r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=1&q="+encodeURIComponent(qs)+"&key="+encodeURIComponent(k));if(!r.ok)return null;var j=await r.json();return j.items&&j.items[0]&&j.items[0].id&&j.items[0].id.videoId||null}catch(e){return null}}
+async function videoReply(t,node){
+ var L=ytLinks(t),url="https://www.youtube.com/results?search_query="+encodeURIComponent(L.q);
+ var id=await ytId(L.q);
+ node.className="yt";node.textContent="";
+ var p=document.createElement("div");p.textContent="Here is a YouTube tutorial for: "+L.topic;node.appendChild(p);
+ var a=document.createElement("a");a.className="w";a.target="_blank";a.rel="noopener";
+ if(id){var f=document.createElement("iframe");f.src="https://www.youtube.com/embed/"+id;f.allowFullscreen=true;f.setAttribute("allow","encrypted-media; picture-in-picture; fullscreen");node.appendChild(f);a.href="https://www.youtube.com/watch?v="+id;a.textContent="Open on YouTube"}
+ else{a.href=url;a.textContent="\u25B6 Watch \""+L.topic+"\" videos on YouTube"}
+ node.appendChild(a);
+ hist.push({role:"user",content:t});hist.push({role:"assistant",content:"(Showed YouTube tutorial link for "+L.topic+")"});save();chat.scrollTop=chat.scrollHeight}
+function go(){if(send.disabled)return;var t=q.value.trim();if(!t)return;q.value="";add("user",t);send.disabled=true;var w=add("assistant","Veenix is thinking...","t");(VID.test(t)?videoReply(t,w):ask(t,w)).then(function(){chat.scrollTop=chat.scrollHeight;send.disabled=false;q.focus()})}
 document.getElementById("f").onsubmit=function(e){e.preventDefault();go()};
 q.addEventListener("keydown",function(e){if((e.key=="Enter"||e.keyCode==13)&&!e.shiftKey&&!e.isComposing){e.preventDefault();go()}});
 q.addEventListener("beforeinput",function(e){if(e.inputType=="insertLineBreak"&&!e.shiftKey){e.preventDefault();go()}});
