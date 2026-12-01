@@ -32,28 +32,45 @@ function getKey(){return localStorage.getItem("veenix_groq_key")||""}
 function setKey(){var k=prompt("Paste your Groq API key (starts with gsk_). It stays only in this browser.");if(k&&k.trim()){localStorage.setItem("veenix_groq_key",k.trim());return true}return false}
 document.getElementById("keybtn").onclick=function(){if(setKey())add("assistant","Key saved. Ask me anything!")};
 function fail(node,txt){node.className="m b";node.textContent=txt}
+var PREF=["openai/gpt-oss-20b","openai/gpt-oss-120b","llama-3.3-70b-versatile","llama-3.1-8b-instant"];
+var models=null;
+async function pickModels(key){
+ if(models)return models;
+ try{var r=await fetch("https://api.groq.com/openai/v1/models",{headers:{"Authorization":"Bearer "+key}});
+  if(r.ok){var j=await r.json();var ids=(j.data||[]).map(function(m){return m.id});
+   var ok=PREF.filter(function(m){return ids.indexOf(m)>=0});
+   var extra=ids.filter(function(m){return ok.indexOf(m)<0&&!/whisper|orpheus|guard|tts|embed|safeguard/i.test(m)});
+   models=ok.concat(extra);if(models.length)return models}}catch(e){}
+ models=PREF.slice();return models}
+async function errText(r){var t="";try{t=await r.text();var j=JSON.parse(t);t=(j.error&&j.error.message)||t}catch(e){}return "HTTP "+r.status+(t?": "+String(t).slice(0,200):"")}
 async function ask(text,node){
  var key=getKey();
  if(!key){if(!setKey()){fail(node,"I need a Groq API key to reply. Tap the Key button (top right) and paste it.");return}key=getKey()}
  hist.push({role:"user",content:text});
  var msgs=[{role:"system",content:SYSTEM}].concat(hist.slice(-10));
- for(var i=0;i<3;i++){
-  try{
-   var r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify({model:"llama-3.1-8b-instant",stream:true,max_tokens:500,messages:msgs})});
-   if(r.status==401){hist.pop();localStorage.removeItem("veenix_groq_key");fail(node,"Your Groq key was rejected. Tap the Key button and paste a new one.");return}
-   if(r.status==429){var ra=parseInt(r.headers.get("retry-after")||"5",10);if(ra>20||i==2){hist.pop();fail(node,"Groq free limit reached. Try again in "+ra+" s.");return}
-    for(var k=ra+1;k>0;k--){node.textContent="Slow down, retrying in "+k+" s...";await sleep(1000)}continue}
-   if(!r.ok)throw new Error("HTTP "+r.status);
-   var rd=r.body.getReader(),dec=new TextDecoder(),buf="",out="";node.className="m b";node.textContent="";
-   while(true){var x=await rd.read();if(x.done)break;buf+=dec.decode(x.value,{stream:true});
-    var lines=buf.split("\n");buf=lines.pop();
-    for(var L of lines){L=L.trim();if(L.indexOf("data:")!=0)continue;var d=L.slice(5).trim();if(d=="[DONE]")continue;
-     try{var j=JSON.parse(d);var c=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;if(c){out+=c;node.textContent=out;chat.scrollTop=chat.scrollHeight}}catch(e){}}}
-   if(out){hist.push({role:"assistant",content:out});save();return}
-   throw new Error("empty reply");
-  }catch(e){if(i==2){hist.pop();fail(node,"Sorry, no reply (offline or error). Try again. ("+e.message+")");return}
-   await sleep(1500)}
+ var list=await pickModels(key),lastErr="";
+ for(var mi=0;mi<list.length&&mi<5;mi++){
+  var model=list[mi];
+  for(var i=0;i<2;i++){
+   try{
+    var body={model:model,stream:true,max_tokens:600,messages:msgs};
+    if(/gpt-oss/.test(model)){body.reasoning_effort="low";body.max_tokens=1200}
+    var r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify(body)});
+    if(r.status==401){hist.pop();localStorage.removeItem("veenix_groq_key");fail(node,"Your Groq key was rejected. Tap the Key button and paste a new one.");return}
+    if(r.status==429){var ra=parseInt(r.headers.get("retry-after")||"5",10);if(ra>20||i==1){lastErr=await errText(r);break}
+     for(var k=ra+1;k>0;k--){node.textContent="Slow down, retrying in "+k+" s...";await sleep(1000)}continue}
+    if(!r.ok){lastErr=model+" - "+await errText(r);models=null;break}
+    var rd=r.body.getReader(),dec=new TextDecoder(),buf="",out="";node.className="m b";node.textContent="";
+    while(true){var x=await rd.read();if(x.done)break;buf+=dec.decode(x.value,{stream:true});
+     var lines=buf.split("\n");buf=lines.pop();
+     for(var L of lines){L=L.trim();if(L.indexOf("data:")!=0)continue;var d=L.slice(5).trim();if(d=="[DONE]")continue;
+      try{var j=JSON.parse(d);var c=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;if(c){out+=c;node.textContent=out;chat.scrollTop=chat.scrollHeight}}catch(e){}}}
+    if(out){hist.push({role:"assistant",content:out});save();return}
+    lastErr=model+" - empty reply";break;
+   }catch(e){lastErr=model+" - "+e.message;if(i==1)break;await sleep(1000)}
+  }
  }
+ hist.pop();fail(node,"Sorry, no reply. "+lastErr)
 }
 function go(){if(send.disabled)return;var t=q.value.trim();if(!t)return;q.value="";add("user",t);send.disabled=true;var w=add("assistant","Veenix is thinking...","t");ask(t,w).then(function(){chat.scrollTop=chat.scrollHeight;send.disabled=false;q.focus()})}
 document.getElementById("f").onsubmit=function(e){e.preventDefault();go()};
