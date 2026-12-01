@@ -23,31 +23,30 @@ textarea{flex:1;resize:none;height:46px;border-radius:12px;border:1px solid #333
 <script>
 var SYSTEM="You are Veenix, a friendly, helpful AI assistant. Reply clearly and briefly. If the user writes in Malayalam or Manglish, reply in the same style.";
 var chat=document.getElementById("chat"),q=document.getElementById("q"),send=document.getElementById("send");
-var history=JSON.parse(localStorage.getItem("veenix_hist")||"[]");
+var hist=JSON.parse(localStorage.getItem("veenix_hist")||"[]");
 function add(role,text,cls){var d=document.createElement("div");d.className="m "+(role=="user"?"u":"b")+(cls?" "+cls:"");d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
-function save(){localStorage.setItem("veenix_hist",JSON.stringify(history.slice(-20)))}
-if(history.length){history.forEach(function(h){add(h.role,h.content)})}else{add("assistant","Hi, I am Veenix. Ask me anything!")}
+function save(){localStorage.setItem("veenix_hist",JSON.stringify(hist.slice(-20)))}
+if(hist.length){hist.forEach(function(h){add(h.role,h.content)})}else{add("assistant","Hi, I am Veenix. Ask me anything!")}
 async function ask(text){
- history.push({role:"user",content:text});
- var msgs=[{role:"system",content:SYSTEM}].concat(history.slice(-12));
+ hist.push({role:"user",content:text});
+ var msgs=[{role:"system",content:SYSTEM}].concat(hist.slice(-12));
  for(var i=0;i<4;i++){
   try{
    var r=await fetch("https://text.pollinations.ai/openai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"openai",messages:msgs})});
    if(r.status==429){await new Promise(function(s){setTimeout(s,8000)});continue}
    if(!r.ok)throw new Error("HTTP "+r.status);
    var j=await r.json();var a=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
-   if(a){history.push({role:"assistant",content:a});save();return a}
+   if(a){hist.push({role:"assistant",content:a});save();return a}
    throw new Error("empty reply");
-  }catch(e){if(i==3){history.pop();return "Sorry, Veenix is busy or offline now. Wait a minute and try again. ("+e.message+")"}
+  }catch(e){if(i==3){hist.pop();return "Sorry, Veenix is busy or offline now. Wait a minute and try again. ("+e.message+")"}
    await new Promise(function(s){setTimeout(s,3000)})}
  }
- history.pop();return "Veenix is busy now (free limit). Wait about 45 seconds and send again."
+ hist.pop();return "Veenix is busy now (free limit). Wait about 45 seconds and send again."
 }
 document.getElementById("f").onsubmit=async function(e){
  e.preventDefault();var t=q.value.trim();if(!t||send.disabled)return;q.value="";
  add("user",t);send.disabled=true;var w=add("assistant","Veenix is thinking...","t");
  var a=await ask(t);w.className="m b";w.textContent=a;chat.scrollTop=chat.scrollHeight;send.disabled=false;q.focus()};
 q.onkeydown=function(e){if(e.key=="Enter"&&!e.shiftKey){e.preventDefault();document.getElementById("f").requestSubmit()}};
-document.getElementById("clear").onclick=function(){history=[];save();chat.innerHTML="";add("assistant","New chat. Ask me anything!")};
+document.getElementById("clear").onclick=function(){hist=[];save();chat.innerHTML="";add("assistant","New chat. Ask me anything!")};
 </script></body></html>
-
