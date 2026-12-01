@@ -21,32 +21,40 @@ textarea{flex:1;resize:none;height:46px;border-radius:12px;border:1px solid #333
 <div id="chat"></div>
 <form id="f"><textarea id="q" placeholder="Ask Veenix anything..." autofocus></textarea><button id="send">Send</button></form>
 <script>
-var SYSTEM="You are Veenix, a friendly, helpful AI assistant. Reply clearly and briefly. If the user writes in Malayalam or Manglish, reply in the same style.";
+var SYSTEM="You are Veenix, a friendly, helpful AI assistant. Reply in 1 to 3 short sentences unless asked for more. If the user writes in Malayalam or Manglish, reply in the same style.";
 var chat=document.getElementById("chat"),q=document.getElementById("q"),send=document.getElementById("send");
 var hist=JSON.parse(localStorage.getItem("veenix_hist")||"[]");
 function add(role,text,cls){var d=document.createElement("div");d.className="m "+(role=="user"?"u":"b")+(cls?" "+cls:"");d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
 function save(){localStorage.setItem("veenix_hist",JSON.stringify(hist.slice(-20)))}
 if(hist.length){hist.forEach(function(h){add(h.role,h.content)})}else{add("assistant","Hi, I am Veenix. Ask me anything!")}
-async function ask(text){
+function sleep(ms){return new Promise(function(s){setTimeout(s,ms)})}
+async function ask(text,node){
  hist.push({role:"user",content:text});
- var msgs=[{role:"system",content:SYSTEM}].concat(hist.slice(-12));
+ var msgs=[{role:"system",content:SYSTEM}].concat(hist.slice(-10));
  for(var i=0;i<4;i++){
   try{
-   var r=await fetch("https://text.pollinations.ai/openai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"openai",messages:msgs})});
-   if(r.status==429){await new Promise(function(s){setTimeout(s,8000)});continue}
+   var r=await fetch("https://text.pollinations.ai/openai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"openai",stream:true,max_tokens:400,messages:msgs})});
+   if(r.status==402||r.status==429){
+    var info="";try{info=await r.text()}catch(e){}
+    var m=info.match(/after (\d+)s/);var wait=m?parseInt(m[1],10)+1:45;
+    for(var k=wait;k>0;k--){node.textContent="Free limit: 1 reply per 45 s. Sending in "+k+" s...";await sleep(1000)}
+    continue}
    if(!r.ok)throw new Error("HTTP "+r.status);
-   var j=await r.json();var a=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
-   if(a){hist.push({role:"assistant",content:a});save();return a}
+   var rd=r.body.getReader(),dec=new TextDecoder(),buf="",out="";node.className="m b";node.textContent="";
+   while(true){var x=await rd.read();if(x.done)break;buf+=dec.decode(x.value,{stream:true});
+    var lines=buf.split("\n");buf=lines.pop();
+    for(var L of lines){L=L.trim();if(L.indexOf("data:")!=0)continue;var d=L.slice(5).trim();if(d=="[DONE]")continue;
+     try{var j=JSON.parse(d);var c=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;if(c){out+=c;node.textContent=out;chat.scrollTop=chat.scrollHeight}}catch(e){}}}
+   if(out){hist.push({role:"assistant",content:out});save();return}
    throw new Error("empty reply");
-  }catch(e){if(i==3){hist.pop();return "Sorry, Veenix is busy or offline now. Wait a minute and try again. ("+e.message+")"}
-   await new Promise(function(s){setTimeout(s,3000)})}
+  }catch(e){if(i==3){hist.pop();node.className="m b";node.textContent="Sorry, Veenix is busy or offline now. Try again in a minute. ("+e.message+")";return}
+   await sleep(2000)}
  }
- hist.pop();return "Veenix is busy now (free limit). Wait about 45 seconds and send again."
+ hist.pop();node.className="m b";node.textContent="Veenix is busy now (free limit). Send again in a minute."
 }
-document.getElementById("f").onsubmit=async function(e){
- e.preventDefault();var t=q.value.trim();if(!t||send.disabled)return;q.value="";
- add("user",t);send.disabled=true;var w=add("assistant","Veenix is thinking...","t");
- var a=await ask(t);w.className="m b";w.textContent=a;chat.scrollTop=chat.scrollHeight;send.disabled=false;q.focus()};
-q.onkeydown=function(e){if(e.key=="Enter"&&!e.shiftKey){e.preventDefault();document.getElementById("f").requestSubmit()}};
+function go(){if(send.disabled)return;var t=q.value.trim();if(!t)return;q.value="";add("user",t);send.disabled=true;var w=add("assistant","Veenix is thinking...","t");ask(t,w).then(function(){chat.scrollTop=chat.scrollHeight;send.disabled=false;q.focus()})}
+document.getElementById("f").onsubmit=function(e){e.preventDefault();go()};
+q.addEventListener("keydown",function(e){if((e.key=="Enter"||e.keyCode==13)&&!e.shiftKey&&!e.isComposing){e.preventDefault();go()}});
+q.addEventListener("beforeinput",function(e){if(e.inputType=="insertLineBreak"&&!e.shiftKey){e.preventDefault();go()}});
 document.getElementById("clear").onclick=function(){hist=[];save();chat.innerHTML="";add("assistant","New chat. Ask me anything!")};
 </script></body></html>
