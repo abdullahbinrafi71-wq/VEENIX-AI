@@ -7,7 +7,7 @@
 header{padding:14px 18px;background:linear-gradient(90deg,#6d28d9,#db2777);font-size:22px;font-weight:800;display:flex;justify-content:space-between;align-items:center}
 header small{font-weight:400;font-size:12px;opacity:.85;display:block}
 button{cursor:pointer}
-#clear{background:#0004;color:#fff;border:1px solid #fff6;border-radius:8px;padding:6px 10px}
+.hb{background:#0004;color:#fff;border:1px solid #fff6;border-radius:8px;padding:6px 10px}
 #chat{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
 .m{max-width:85%;padding:10px 14px;border-radius:14px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}
 .u{align-self:flex-end;background:#6d28d9}.b{align-self:flex-start;background:#1e1e30}
@@ -17,7 +17,7 @@ textarea{flex:1;resize:none;height:46px;border-radius:12px;border:1px solid #333
 #send{background:#db2777;color:#fff;border:0;border-radius:12px;padding:0 20px;font-weight:700}
 #send:disabled{opacity:.5}
 </style></head><body>
-<header><div>Veenix AI<small>Your own AI chatbot</small></div><button id="clear" type="button">New chat</button></header>
+<header><div>Veenix AI<small>Your own AI chatbot</small></div><span><button id="keybtn" type="button" class="hb">Key</button> <button id="clear" type="button" class="hb">New chat</button></span></header>
 <div id="chat"></div>
 <form id="f"><textarea id="q" placeholder="Ask Veenix anything..." autofocus></textarea><button id="send">Send</button></form>
 <script>
@@ -28,17 +28,21 @@ function add(role,text,cls){var d=document.createElement("div");d.className="m "
 function save(){localStorage.setItem("veenix_hist",JSON.stringify(hist.slice(-20)))}
 if(hist.length){hist.forEach(function(h){add(h.role,h.content)})}else{add("assistant","Hi, I am Veenix. Ask me anything!")}
 function sleep(ms){return new Promise(function(s){setTimeout(s,ms)})}
+function getKey(){return localStorage.getItem("veenix_groq_key")||""}
+function setKey(){var k=prompt("Paste your Groq API key (starts with gsk_). It stays only in this browser.");if(k&&k.trim()){localStorage.setItem("veenix_groq_key",k.trim());return true}return false}
+document.getElementById("keybtn").onclick=function(){if(setKey())add("assistant","Key saved. Ask me anything!")};
+function fail(node,txt){node.className="m b";node.textContent=txt}
 async function ask(text,node){
+ var key=getKey();
+ if(!key){if(!setKey()){fail(node,"I need a Groq API key to reply. Tap the Key button (top right) and paste it.");return}key=getKey()}
  hist.push({role:"user",content:text});
  var msgs=[{role:"system",content:SYSTEM}].concat(hist.slice(-10));
- for(var i=0;i<4;i++){
+ for(var i=0;i<3;i++){
   try{
-   var r=await fetch("https://text.pollinations.ai/openai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"openai",stream:true,max_tokens:400,messages:msgs})});
-   if(r.status==402||r.status==429){
-    var info="";try{info=await r.text()}catch(e){}
-    var m=info.match(/after (\d+)s/);var wait=m?parseInt(m[1],10)+1:45;
-    for(var k=wait;k>0;k--){node.textContent="Free limit: 1 reply per 45 s. Sending in "+k+" s...";await sleep(1000)}
-    continue}
+   var r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify({model:"llama-3.1-8b-instant",stream:true,max_tokens:500,messages:msgs})});
+   if(r.status==401){hist.pop();localStorage.removeItem("veenix_groq_key");fail(node,"Your Groq key was rejected. Tap the Key button and paste a new one.");return}
+   if(r.status==429){var ra=parseInt(r.headers.get("retry-after")||"5",10);if(ra>20||i==2){hist.pop();fail(node,"Groq free limit reached. Try again in "+ra+" s.");return}
+    for(var k=ra+1;k>0;k--){node.textContent="Slow down, retrying in "+k+" s...";await sleep(1000)}continue}
    if(!r.ok)throw new Error("HTTP "+r.status);
    var rd=r.body.getReader(),dec=new TextDecoder(),buf="",out="";node.className="m b";node.textContent="";
    while(true){var x=await rd.read();if(x.done)break;buf+=dec.decode(x.value,{stream:true});
@@ -47,10 +51,9 @@ async function ask(text,node){
      try{var j=JSON.parse(d);var c=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;if(c){out+=c;node.textContent=out;chat.scrollTop=chat.scrollHeight}}catch(e){}}}
    if(out){hist.push({role:"assistant",content:out});save();return}
    throw new Error("empty reply");
-  }catch(e){if(i==3){hist.pop();node.className="m b";node.textContent="Sorry, Veenix is busy or offline now. Try again in a minute. ("+e.message+")";return}
-   await sleep(2000)}
+  }catch(e){if(i==2){hist.pop();fail(node,"Sorry, no reply (offline or error). Try again. ("+e.message+")");return}
+   await sleep(1500)}
  }
- hist.pop();node.className="m b";node.textContent="Veenix is busy now (free limit). Send again in a minute."
 }
 function go(){if(send.disabled)return;var t=q.value.trim();if(!t)return;q.value="";add("user",t);send.disabled=true;var w=add("assistant","Veenix is thinking...","t");ask(t,w).then(function(){chat.scrollTop=chat.scrollHeight;send.disabled=false;q.focus()})}
 document.getElementById("f").onsubmit=function(e){e.preventDefault();go()};
